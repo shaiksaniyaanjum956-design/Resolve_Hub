@@ -1,0 +1,23 @@
+ResolveHub synthetic department directory and routing guide. Use this file as the sole source for the sample department responsibilities below. It contains no personal contact details.
+
+IT Support handles campus computer, software, account-access, and learning-network issues. Use the IT category.
+
+Electrical Maintenance handles classroom and shared-facility electrical faults, including equipment that will not power on. Use the Electrical category. A classroom projector that has no power is an Electrical Maintenance request.
+
+Plumbing handles water supply, drainage, and plumbing faults in shared campus facilities. Use the Plumbing category.
+
+Housekeeping handles routine cleaning and cleanliness requests in shared campus spaces. Use the Housekeeping category.
+
+Academic Office handles course, enrollment, and academic-process questions. Use the Academic category.
+
+General Administration handles general campus support requests that do not clearly fit a specialist category. Use the General category only when appropriate.
+
+Configured category mapping:
+IT -> IT Support
+Electrical -> Electrical Maintenance
+Plumbing -> Plumbing
+Housekeeping -> Housekeeping
+Academic -> Academic Office
+General -> General Administration
+
+Ambiguous or unsupported categories must not be guessed. Use General Administration / Manual Review as the configured fallback. This is a sample routing assignment only; it does not mean a staff member accepted or resolved the request.

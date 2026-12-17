@@ -1,0 +1,9 @@
+ResolveHub synthetic campus support FAQ for workshop testing. This is sample guidance, not an official campus policy.
+
+When submitting a maintenance complaint, describe the issue clearly and briefly, including the affected shared facility or equipment when known. Do not include passwords, payment information, government identifiers, student identifiers, personal phone numbers, medical details, or other sensitive personal information.
+
+The workshop prototype returns a generated reference ID, a configured category, an assigned sample department, and the initial status Submitted. This confirms only that a sample request was saved by the prototype. It does not confirm staff acceptance, notification, monitoring, or resolution.
+
+If the available approved documents do not answer a campus question, say: "I could not confirm this from the available campus documents." Do not invent a policy, contact detail, office location, response time, or department responsibility.
+
+For emergencies, contact appropriate local emergency services or college authorities. Do not route an emergency as a routine workshop ticket.

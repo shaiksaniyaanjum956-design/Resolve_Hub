@@ -1,0 +1,25 @@
+Synthetic sample complaints for ResolveHub workshop testing. These examples do not describe real people or actual campus incidents.
+
+Category: IT
+Example: A lab computer cannot connect to the campus learning network.
+Routing: IT Support.
+
+Category: Electrical
+Example: A classroom projector does not power on.
+Routing: Electrical Maintenance.
+
+Category: Plumbing
+Example: A sink in a shared campus facility is leaking.
+Routing: Plumbing.
+
+Category: Housekeeping
+Example: A shared classroom needs routine cleaning.
+Routing: Housekeeping.
+
+Category: Academic
+Example: A learner needs guidance about a course registration process.
+Routing: Academic Office.
+
+Category: General
+Example: A campus support issue does not clearly match a listed specialist category.
+Routing: General Administration. If the correct category is uncertain, use Manual Review rather than guessing.
