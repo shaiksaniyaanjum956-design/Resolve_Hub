@@ -7,7 +7,7 @@ See the [Software Requirements Specification](docs/SRS.md) and its linked PDF.
 ## Workshop limitations
 
 - Use synthetic or public information only. Do not enter real names, addresses, phone numbers, student IDs, passwords, medical details, or other sensitive personal information.
-- When AI is used, user prompts and retrieved excerpts are sent to the configured Gemini service. Review that provider's data-handling terms before use.
+- When AI is used, user prompts and retrieved excerpts are sent to the configured Groq service. Review that provider's data-handling terms before use.
 - Answers and category suggestions may be incorrect. The approved text files in `data/` are the only campus information sources; unsupported answers should be treated as unconfirmed.
 - Emergency detection is limited and may miss indirect descriptions. For immediate danger, contact local emergency services or college authorities directly. ResolveHub does not contact them.
 - The API has no authentication or authorization. Do not expose it publicly or use it as an operational campus service.
@@ -18,10 +18,10 @@ See the [Software Requirements Specification](docs/SRS.md) and its linked PDF.
 - `app.py` provides the Streamlit chat, complaint, request-history, and department-overview pages.
 - `api.py` exposes FastAPI health, complaint submission, and complaint-list endpoints.
 - `backend.py` contains business logic shared by the UI and API.
-- `ai.py` calls Gemini for grounded answers and category suggestions. `rag.py` retrieves only the approved text files in `data/`.
+- `ai.py` calls Groq for grounded answers and category suggestions. `rag.py` retrieves only the approved text files in `data/`.
 - `tools.py` validates and dispatches the sole permitted action, `assign_complaint_department`.
 - `db.py` initializes and accesses the local SQLite database using parameterized SQL.
-- `tests/` contains tests that use temporary databases and mock Gemini calls; tests do not require a live API key.
+- `tests/` contains tests that use temporary databases and mock Groq calls; tests do not require a live API key.
 
 ## Requirements and local setup
 
@@ -49,9 +49,9 @@ python -m pip install -r requirements-dev.txt
 
 `requirements-dev.txt` includes `requirements.txt`, so this installs both the app dependencies and the test tools. To install only app dependencies, use `python -m pip install -r requirements.txt`.
 
-## Configure Gemini
+## Configure Groq
 
-For local use, copy `.env.example` to `.env` and replace the placeholder with your own Gemini API key:
+For local use, copy `.env.example` to `.env` and replace the placeholder with your own Groq API key:
 
 **Windows PowerShell:**
 
@@ -68,11 +68,11 @@ cp .env.example .env
 The local `.env` file should contain values in this format; do not put a real key in this README or commit it:
 
 ```dotenv
-GEMINI_API_KEY=your_gemini_api_key_here
-GEMINI_MODEL=gemini-2.5-flash
+GROQ_API_KEY=your_groq_api_key_here
+GROQ_MODEL=llama-3.3-70b-versatile
 ```
 
-`.env` is ignored by Git. The model setting is optional; the application defaults to `gemini-2.5-flash`. Gemini is needed for AI-generated answers and for complaint category suggestions when no category is supplied.
+`.env` is ignored by Git. `GROQ_MODEL` is optional; the application defaults to `llama-3.3-70b-versatile`. Groq is needed for AI-generated answers and for complaint category suggestions when no category is supplied.
 
 ## Run locally
 
@@ -131,7 +131,7 @@ With the development dependencies installed, run:
 python -m pytest -q
 ```
 
-Tests use temporary SQLite databases and mock Gemini network calls; they do not need a configured key or contact the live Gemini service.
+Tests use temporary SQLite databases and mock Groq network calls; they do not need a configured key or contact the live Groq service.
 
 ## Deploy the Streamlit app to Community Cloud
 
@@ -140,8 +140,8 @@ Tests use temporary SQLite databases and mock Gemini network calls; they do not 
 3. In the app's **Settings → Secrets**, add your own key and (optionally) model name in TOML format:
 
    ```toml
-   GEMINI_API_KEY = "your-gemini-api-key"
-   GEMINI_MODEL = "gemini-2.5-flash"
+   GROQ_API_KEY = "your-groq-api-key"
+   GROQ_MODEL = "llama-3.3-70b-versatile"
    ```
 
 4. Deploy. Community Cloud installs the dependencies from `requirements.txt`. Check the app logs and test with synthetic or public data only.

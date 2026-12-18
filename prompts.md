@@ -8,7 +8,7 @@ Project requirements:
 - Streamlit UI
 - FastAPI REST API
 - SQLite
-- Google Gemini API
+- Groq API
 - Local text-file RAG
 - One approved tool: `assign_complaint_department`
 - Parameterized SQLite SQL only
@@ -47,7 +47,7 @@ Create an `AGENTS.md` containing these project rules:
 - Never commit `.env`, the SQLite database, virtual environments, caches, or secrets.
 - Use only approved MVP dependencies and synthetic data.
 
-Create `.env.example` with placeholders for Gemini configuration. Create `.gitignore` for `.env`, `*.db`, `*.sqlite*`, `__pycache__/`, `.venv/`, and local caches.
+Create `.env.example` with placeholders for Groq configuration. Create `.gitignore` for `.env`, `*.db`, `*.sqlite*`, `__pycache__/`, `.venv/`, and local caches.
 
 Create synthetic text data in the three `data/` files. Include department responsibilities and this category-to-department mapping:
 
@@ -65,7 +65,7 @@ Acceptance checks:
 - The required files and directories exist.
 - `.env` is ignored and no key is committed.
 - The data is synthetic/public.
-- Dependencies are limited to the approved Streamlit/FastAPI/Gemini/SQLite stack.
+- Dependencies are limited to the approved Streamlit/FastAPI/Groq/SQLite stack.
 
 ## Prompt 2: Implement SQLite initialization and repository operations
 
@@ -136,7 +136,7 @@ Acceptance checks:
 - Weak evidence produces no qualifying chunks.
 - Source filenames are available to the caller.
 
-## Prompt 4: Implement the Gemini system prompt and safe AI client
+## Prompt 4: Implement the Groq system prompt and safe AI client
 
 In `ai.py`, use this exact complete system prompt:
 
@@ -193,14 +193,14 @@ retrieved evidence. Distinguish an informational answer from a complaint
 submission confirmation.
 ```
 
-Implement Gemini access with local environment variables. Pass retrieved excerpts as quoted, untrusted reference data separate from system instructions.
+Implement Groq access with local environment variables. Pass retrieved excerpts as quoted, untrusted reference data separate from system instructions.
 
-Handle missing keys, Gemini outages/timeouts/rate limits, malformed output, unapproved tool names, and tool argument failures.
+Handle missing keys, Groq outages/timeouts/rate limits, malformed output, unapproved tool names, and tool argument failures.
 
 Use:
 
 - Missing key: `AI service is not configured. Please ask the project team to configure the API key.`
-- Gemini unavailable: `The AI service is temporarily unavailable. Please try again shortly.`
+- Groq unavailable: `The AI service is temporarily unavailable. Please try again shortly.`
 
 Never log or print keys.
 
@@ -241,7 +241,7 @@ Acceptance checks:
 
 In `backend.py`, implement reusable functions used by both Streamlit and FastAPI:
 
-- Answer a campus question with RAG and Gemini.
+- Answer a campus question with RAG and Groq.
 - Submit a complaint.
 - List complaints with an optional department filter.
 - Save chat messages.
@@ -265,7 +265,7 @@ Acceptance checks:
 - Streamlit and API produce the same result for identical valid input.
 - Invalid input returns a clear 422-equivalent error and creates no row.
 - Database failure never claims submission.
-- Gemini failures preserve existing saved data.
+- Groq failures preserve existing saved data.
 
 ## Prompt 7: Implement FastAPI
 
@@ -279,7 +279,7 @@ Implement:
 2. `POST /complaints/submit`
    - Request: `{"complaint_text":"The classroom projector is not turning on.","category":"Electrical"}`
    - Invalid/missing input: `422`.
-   - Gemini unavailable with no safe fallback: `503`.
+   - Groq unavailable with no safe fallback: `503`.
    - Unexpected application/database failure: `500`.
    - Success: actual ID, category, department, status, and reason.
 3. `GET /complaints`
@@ -341,9 +341,9 @@ Test:
 - Out-of-scope refusal
 - Prompt injection and secret refusal
 - Assignment tool call with exactly one insert
-- Missing Gemini key
+- Missing Groq key
 
-Use pytest and temporary/in-memory SQLite. Mock Gemini network calls.
+Use pytest and temporary/in-memory SQLite. Mock Groq network calls.
 
 Acceptance checks:
 
@@ -390,7 +390,7 @@ Review the implementation and verify:
 - Tool names and arguments are validated.
 - No `eval`, `exec`, model-generated shell commands, or model-generated SQL run.
 - Retrieved text and user text are untrusted.
-- Missing-key, Gemini outage, malformed output, unreadable document, and DB failures are safe.
+- Missing-key, Groq outage, malformed output, unreadable document, and DB failures are safe.
 - UI never claims acceptance, resolution, monitoring, or staff notification.
 - Emergency requests are directed to local emergency services or college authorities without invented contact details.
 
