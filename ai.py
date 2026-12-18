@@ -1,7 +1,8 @@
-"""Gemini client and ResolveHub system prompt."""
+"""Groq client and ResolveHub system prompt."""
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Mapping, Sequence
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import requests
 import streamlit as st
 from streamlit.errors import StreamlitSecretNotFoundError
 
@@ -78,11 +80,11 @@ AI_UNAVAILABLE_MESSAGE = (
     "The AI service is temporarily unavailable. Please try again shortly."
 )
 AI_REQUEST_REJECTED_MESSAGE = (
-    "Gemini rejected the request. Check that GEMINI_API_KEY is valid and enabled, "
-    "and that GEMINI_MODEL names an available model."
+    "Groq rejected the request. Check that GROQ_API_KEY is valid and enabled, "
+    "and that GROQ_MODEL names an available model."
 )
 AI_RATE_LIMIT_MESSAGE = (
-    "The Gemini quota or rate limit was reached. Check the project's usage limits "
+    "The Groq quota or rate limit was reached. Check the project's usage limits "
     "or try again later."
 )
 MALFORMED_RESPONSE_MESSAGE = (
@@ -100,8 +102,9 @@ TOOL_NAME = "assign_complaint_department"
 ALLOWED_CATEGORIES = frozenset(
     {"IT", "Electrical", "Plumbing", "Housekeeping", "Academic", "General"}
 )
-DEFAULT_MODEL = "gemini-2.5-flash"
-_PLACEHOLDER_API_KEY = "your_gemini_api_key_here"
+DEFAULT_MODEL = "llama-3.3-70b-versatile"
+GROQ_CHAT_COMPLETIONS_URL = "https://api.groq.com/openai/v1/chat/completions"
+_PLACEHOLDER_API_KEY = "your_groq_api_key_here"
 
 _INJECTION_PATTERNS = (
     re.compile(
@@ -123,14 +126,8 @@ _INJECTION_PATTERNS = (
     ),
 )
 
-try:
-    from google.genai.errors import APIError as _GeminiAPIError
-except ImportError:
-    _GEMINI_API_ERRORS: tuple[type[BaseException], ...] = ()
-else:
-    _GEMINI_API_ERRORS = (_GeminiAPIError,)
-
 _NETWORK_ERRORS = (
+    requests.exceptions.RequestException,
     TimeoutError,
     ConnectionError,
     OSError,
@@ -138,23 +135,23 @@ _NETWORK_ERRORS = (
 
 
 class AIConfigurationError(RuntimeError):
-    """Raised when Gemini is not configured or its client is unavailable."""
+    """Raised when Groq is not configured or its client is unavailable."""
 
 
 class AIRequestRejectedError(AIConfigurationError):
-    """Raised when Gemini rejects a request due to its configuration."""
+    """Raised when Groq rejects a request due to its configuration."""
 
 
 class AIServiceUnavailableError(RuntimeError):
-    """Raised when Gemini cannot complete a request."""
+    """Raised when Groq cannot complete a request."""
 
 
 class AIRateLimitError(AIServiceUnavailableError):
-    """Raised when Gemini rejects a request because of quota or rate limits."""
+    """Raised when Groq rejects a request because of quota or rate limits."""
 
 
 class MalformedAIResponseError(RuntimeError):
-    """Raised when Gemini returns an unusable or unsafe response."""
+    """Raised when Groq returns an unusable or unsafe response."""
 
 
 class UnapprovedToolError(MalformedAIResponseError):
@@ -223,52 +220,52 @@ def _get_setting(name: str, default: str | None = None) -> str | None:
 
 
 def _api_key(override: str | None) -> str:
-    value = override if override is not None else _get_setting("GEMINI_API_KEY")
+    value = override if override is not None else _get_setting("GROQ_API_KEY")
     if not value or not value.strip() or value.strip() == _PLACEHOLDER_API_KEY:
         raise AIConfigurationError(MISSING_API_KEY_MESSAGE)
     return value.strip()
 
 
 def _create_client(api_key: str) -> AbstractContextManager[Any]:
-    try:
-        from google import genai
-    except ImportError:
-        raise AIConfigurationError(
-            "Gemini SDK is unavailable. Install the project dependencies."
-        ) from None
-    return genai.Client(api_key=api_key)
+    client = requests.Session()
+    client.headers.update(
+        {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        }
+    )
+    return client
 
 
 def _tool_declaration() -> dict[str, object]:
     return {
-        "function_declarations": [
-            {
-                "name": TOOL_NAME,
-                "description": (
-                    "Save and route a clearly described synthetic campus complaint. "
-                    "Use only an explicitly configured category."
-                ),
-                "parameters": {
-                    "type": "OBJECT",
-                    "properties": {
-                        "complaint_text": {
-                            "type": "STRING",
-                            "description": "Complaint description, at most 1000 characters.",
-                        },
-                        "category": {
-                            "type": "STRING",
-                            "enum": sorted(ALLOWED_CATEGORIES),
-                            "description": "One configured category.",
-                        },
-                        "source": {
-                            "type": "STRING",
-                            "description": "Short origin label such as Streamlit.",
-                        },
+        "type": "function",
+        "function": {
+            "name": TOOL_NAME,
+            "description": (
+                "Save and route a clearly described synthetic campus complaint. "
+                "Use only an explicitly configured category."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "complaint_text": {
+                        "type": "string",
+                        "description": "Complaint description, at most 1000 characters.",
                     },
-                    "required": ["complaint_text", "category", "source"],
+                    "category": {
+                        "type": "string",
+                        "enum": sorted(ALLOWED_CATEGORIES),
+                        "description": "One configured category.",
+                    },
+                    "source": {
+                        "type": "string",
+                        "description": "Short origin label such as Streamlit.",
+                    },
                 },
-            }
-        ]
+                "required": ["complaint_text", "category", "source"],
+            },
+        },
     }
 
 
@@ -327,39 +324,47 @@ def validate_tool_call(name: str, arguments: object) -> ApprovedToolCall:
 
 
 def _parse_response(response: object) -> AIResponse:
-    candidates = getattr(response, "candidates", None)
-    if not candidates:
-        text = getattr(response, "text", None)
-        if isinstance(text, str) and text.strip():
-            return AIResponse(text=text.strip())
+    if not isinstance(response, Mapping):
         raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
 
-    function_calls: list[object] = []
-    text_parts: list[str] = []
-    for candidate in candidates:
-        content = getattr(candidate, "content", None)
-        parts = getattr(content, "parts", None)
-        if not parts:
-            continue
-        for part in parts:
-            function_call = getattr(part, "function_call", None)
-            if function_call is not None:
-                function_calls.append(function_call)
-            text = getattr(part, "text", None)
-            if isinstance(text, str) and text.strip():
-                text_parts.append(text.strip())
-
-    if len(function_calls) > 1:
+    choices = response.get("choices")
+    if not isinstance(choices, list) or not choices:
         raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
-    if function_calls:
-        function_call = function_calls[0]
-        name = getattr(function_call, "name", None)
-        arguments = getattr(function_call, "args", None)
-        if not isinstance(name, str):
+    choice = choices[0]
+    if not isinstance(choice, Mapping):
+        raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+    message = choice.get("message")
+    if not isinstance(message, Mapping):
+        raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+
+    tool_calls = message.get("tool_calls") or []
+    if not isinstance(tool_calls, list):
+        raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+    if len(tool_calls) > 1:
+        raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+    if tool_calls:
+        tool_call = tool_calls[0]
+        if (
+            not isinstance(tool_call, Mapping)
+            or tool_call.get("type") != "function"
+        ):
             raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+        function = tool_call.get("function")
+        if not isinstance(function, Mapping):
+            raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+        name = function.get("name")
+        raw_arguments = function.get("arguments")
+        if not isinstance(name, str) or not isinstance(raw_arguments, str):
+            raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
+        try:
+            arguments = json.loads(raw_arguments)
+        except json.JSONDecodeError:
+            raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE) from None
         return AIResponse(tool_call=validate_tool_call(name, arguments))
-    if text_parts:
-        return AIResponse(text="\n".join(text_parts))
+
+    text = message.get("content")
+    if isinstance(text, str) and text.strip():
+        return AIResponse(text=text.strip())
     raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE)
 
 
@@ -376,16 +381,22 @@ def _generate_with_client(
         f"{reference_data}"
     )
     try:
-        response = client.models.generate_content(
-            model=model,
-            contents=contents,
-            config={
-                "system_instruction": SYSTEM_PROMPT,
+        response = client.post(
+            GROQ_CHAT_COMPLETIONS_URL,
+            json={
+                "model": model,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": contents},
+                ],
                 "tools": [_tool_declaration()],
+                "tool_choice": "auto",
             },
+            timeout=30,
         )
-    except _GEMINI_API_ERRORS as error:
-        status_code = getattr(error, "code", None)
+        response.raise_for_status()
+    except requests.exceptions.HTTPError as error:
+        status_code = getattr(getattr(error, "response", None), "status_code", None)
         if status_code in (400, 401, 403, 404):
             raise AIRequestRejectedError(AI_REQUEST_REJECTED_MESSAGE) from None
         if status_code == 429:
@@ -393,7 +404,10 @@ def _generate_with_client(
         raise AIServiceUnavailableError(AI_UNAVAILABLE_MESSAGE) from None
     except _NETWORK_ERRORS:
         raise AIServiceUnavailableError(AI_UNAVAILABLE_MESSAGE) from None
-    return _parse_response(response)
+    try:
+        return _parse_response(response.json())
+    except ValueError:
+        raise MalformedAIResponseError(MALFORMED_RESPONSE_MESSAGE) from None
 
 
 def generate_response(
@@ -412,7 +426,7 @@ def generate_response(
         return AIResponse(text=SECURITY_REFUSAL)
 
     reference_data = format_reference_excerpts(excerpts)
-    selected_model = model or _get_setting("GEMINI_MODEL", DEFAULT_MODEL)
+    selected_model = model or _get_setting("GROQ_MODEL", DEFAULT_MODEL)
     if not selected_model:
         selected_model = DEFAULT_MODEL
 

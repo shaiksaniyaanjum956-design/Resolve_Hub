@@ -116,7 +116,7 @@ class BackendApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"], ai.MISSING_API_KEY_MESSAGE)
-        self.assertNotIn("GEMINI_API_KEY", response.text)
+        self.assertNotIn("GROQ_API_KEY", response.text)
         self.assertEqual(db.list_complaints(db_path=self.db_path), [])
 
     def test_rejected_ai_configuration_uses_safe_configuration_message(self) -> None:
@@ -234,7 +234,7 @@ class BackendApiTests(unittest.TestCase):
             arguments={
                 "complaint_text": "A changed model summary.",
                 "category": "Electrical",
-                "source": "Gemini",
+                "source": "Groq",
             },
         )
         with (

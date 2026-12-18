@@ -22,8 +22,8 @@ Review date: 2026-12-17
 ## Residual risks and limitations
 
 - This is a local workshop prototype. The API has no authentication or authorization and is unsafe to expose publicly.
-- Gemini requests include user prompts and retrieved excerpts. Use synthetic/public content only and review the configured provider's data-handling terms before deployment.
+- Groq requests include user prompts and retrieved excerpts. Use synthetic/public content only and review the configured provider's data-handling terms before deployment.
 - Emergency detection uses a limited keyword set; it may miss indirect or unfamiliar descriptions. The guidance is informational and does not contact emergency services or staff. Users must contact local emergency services or college authorities directly.
 - SQLite is not a production durability, access-control, or backup solution. Streamlit Community Cloud may discard local database files during redeployment.
 - AI-generated answers and category suggestions can still be incorrect despite retrieval grounding and strict output validation. Human review is required before any operational use.
-- Full runtime acceptance should be repeated in a configured environment before deployment. Tests intentionally do not call the live Gemini service.
+- Full runtime acceptance should be repeated in a configured environment before deployment. Tests intentionally do not call the live Groq service.

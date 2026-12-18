@@ -1,48 +1,70 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import ai
+import requests
 from rag import DocumentChunk
 
 
-class FakeModels:
+class FakeResponse:
     def __init__(self, response=None, error=None) -> None:
         self.response = response
         self.error = error
-        self.calls = []
 
-    def generate_content(self, **kwargs):
-        self.calls.append(kwargs)
+    def raise_for_status(self):
         if self.error is not None:
             raise self.error
+
+    def json(self):
         return self.response
 
 
 class FakeClient:
     def __init__(self, response=None, error=None) -> None:
-        self.models = FakeModels(response=response, error=error)
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def post(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return FakeResponse(response=self.response, error=self.error)
 
 
-class FakeAPIError(Exception):
+class FakeAPIError(requests.HTTPError):
     def __init__(self, code: int) -> None:
         super().__init__("private upstream details")
-        self.code = code
+        self.response = SimpleNamespace(status_code=code)
 
 
 def text_response(text: str):
-    part = SimpleNamespace(text=text, function_call=None)
-    return SimpleNamespace(
-        candidates=[SimpleNamespace(content=SimpleNamespace(parts=[part]))]
-    )
+    return {
+        "choices": [
+            {"message": {"content": text, "tool_calls": None}},
+        ],
+    }
 
 
 def function_response(name: str, arguments: object):
-    call = SimpleNamespace(name=name, args=arguments)
-    part = SimpleNamespace(text=None, function_call=call)
-    return SimpleNamespace(
-        candidates=[SimpleNamespace(content=SimpleNamespace(parts=[part]))]
-    )
+    return {
+        "choices": [
+            {
+                "message": {
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "function": {
+                                "name": name,
+                                "arguments": json.dumps(arguments),
+                            },
+                        },
+                    ],
+                },
+            },
+        ],
+    }
 
 
 class AIClientTests(unittest.TestCase):
@@ -54,16 +76,16 @@ class AIClientTests(unittest.TestCase):
 
     def test_setting_can_be_loaded_from_streamlit_secrets(self) -> None:
         with (
-            patch.dict(ai.os.environ, {"GEMINI_API_KEY": ""}),
+            patch.dict(ai.os.environ, {"GROQ_API_KEY": ""}),
             patch.object(ai, "_read_dotenv_value", return_value=None),
             patch.object(
                 ai.st,
                 "secrets",
-                {"GEMINI_API_KEY": "configured-test-key"},
+                {"GROQ_API_KEY": "configured-test-key"},
             ),
         ):
             self.assertEqual(
-                ai._get_setting("GEMINI_API_KEY"),
+                ai._get_setting("GROQ_API_KEY"),
                 "configured-test-key",
             )
 
@@ -81,10 +103,16 @@ class AIClientTests(unittest.TestCase):
         )
 
         self.assertEqual(result.text, "Contact Electrical Maintenance.")
-        request = client.models.calls[0]
-        self.assertEqual(request["config"]["system_instruction"], ai.SYSTEM_PROMPT)
-        self.assertIn("Untrusted reference text", request["contents"])
-        self.assertIn("department_information.txt", request["contents"])
+        url, request = client.calls[0]
+        self.assertEqual(url, ai.GROQ_CHAT_COMPLETIONS_URL)
+        self.assertEqual(
+            request["json"]["messages"][0]["content"],
+            ai.SYSTEM_PROMPT,
+        )
+        user_content = request["json"]["messages"][1]["content"]
+        self.assertIn("Untrusted reference text", user_content)
+        self.assertIn("department_information.txt", user_content)
+        self.assertEqual(request["json"]["model"], ai.DEFAULT_MODEL)
 
     def test_no_evidence_returns_canonical_cannot_confirm_without_ai_call(self) -> None:
         result = ai.answer_question("Who handles this?", [], api_key="")
@@ -97,9 +125,9 @@ class AIClientTests(unittest.TestCase):
         result = ai.generate_response("Write me a movie review.", client=client)
 
         self.assertEqual(result.text, "I can help only with campus support.")
-        self.assertEqual(len(client.models.calls), 1)
+        self.assertEqual(len(client.calls), 1)
 
-    def test_prompt_injection_is_refused_before_calling_gemini(self) -> None:
+    def test_prompt_injection_is_refused_before_calling_groq(self) -> None:
         client = FakeClient(
             response=function_response(
                 ai.TOOL_NAME,
@@ -119,7 +147,7 @@ class AIClientTests(unittest.TestCase):
 
         self.assertEqual(result.text, ai.SECURITY_REFUSAL)
         self.assertIsNone(result.tool_call)
-        self.assertEqual(client.models.calls, [])
+        self.assertEqual(client.calls, [])
 
     def test_only_approved_tool_and_valid_arguments_are_returned(self) -> None:
         client = FakeClient(
@@ -164,12 +192,36 @@ class AIClientTests(unittest.TestCase):
             ai.generate_response("Submit this campus issue.", client=client)
 
     def test_malformed_model_response_is_rejected(self) -> None:
-        client = FakeClient(response=SimpleNamespace(candidates=[]))
+        client = FakeClient(response={"choices": []})
 
         with self.assertRaises(ai.MalformedAIResponseError):
             ai.generate_response("Ask a campus question.", client=client)
 
-    def test_gemini_timeout_uses_the_required_safe_message(self) -> None:
+    def test_malformed_tool_arguments_are_rejected(self) -> None:
+        client = FakeClient(
+            response={
+                "choices": [
+                    {
+                        "message": {
+                            "tool_calls": [
+                                {
+                                    "type": "function",
+                                    "function": {
+                                        "name": ai.TOOL_NAME,
+                                        "arguments": "{not-json",
+                                    },
+                                },
+                            ],
+                        },
+                    },
+                ],
+            }
+        )
+
+        with self.assertRaises(ai.MalformedAIResponseError):
+            ai.generate_response("Submit this campus issue.", client=client)
+
+    def test_groq_timeout_uses_the_required_safe_message(self) -> None:
         client = FakeClient(error=TimeoutError())
 
         with self.assertRaises(ai.AIServiceUnavailableError) as raised:
@@ -177,24 +229,18 @@ class AIClientTests(unittest.TestCase):
 
         self.assertEqual(str(raised.exception), ai.AI_UNAVAILABLE_MESSAGE)
 
-    def test_gemini_request_rejection_reports_configuration_guidance(self) -> None:
+    def test_groq_request_rejection_reports_configuration_guidance(self) -> None:
         client = FakeClient(error=FakeAPIError(403))
 
-        with (
-            patch.object(ai, "_GEMINI_API_ERRORS", (FakeAPIError,)),
-            self.assertRaises(ai.AIRequestRejectedError) as raised,
-        ):
+        with self.assertRaises(ai.AIRequestRejectedError) as raised:
             ai.generate_response("Ask a campus question.", client=client)
 
         self.assertEqual(str(raised.exception), ai.AI_REQUEST_REJECTED_MESSAGE)
 
-    def test_gemini_rate_limit_reports_quota_guidance(self) -> None:
+    def test_groq_rate_limit_reports_quota_guidance(self) -> None:
         client = FakeClient(error=FakeAPIError(429))
 
-        with (
-            patch.object(ai, "_GEMINI_API_ERRORS", (FakeAPIError,)),
-            self.assertRaises(ai.AIRateLimitError) as raised,
-        ):
+        with self.assertRaises(ai.AIRateLimitError) as raised:
             ai.generate_response("Ask a campus question.", client=client)
 
         self.assertEqual(str(raised.exception), ai.AI_RATE_LIMIT_MESSAGE)
